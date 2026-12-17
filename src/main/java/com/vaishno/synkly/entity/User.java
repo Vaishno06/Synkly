@@ -1,3 +1,4 @@
+
 package com.vaishno.synkly.entity;
 
 import jakarta.persistence.*;
@@ -16,7 +17,7 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    // Filled during profile setup, after registration
     private String name;
 
     @Column(nullable = false, unique = true)
@@ -42,8 +43,11 @@ public class User {
     private String linkedinUrl;
 
     @Enumerated(EnumType.STRING)
-    private Role role;
+    @Column(nullable = false)
+    @Builder.Default
+    private Role role = Role.STUDENT;
 
+    @Column(nullable = false)
     @Builder.Default
     private Boolean profileCompleted = false;
 }
