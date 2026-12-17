@@ -25,7 +25,8 @@ public class EmailService {
                 "Hello!\n\n" +
                         "Welcome to Synkly!\n\n" +
                         "Your email verification OTP is: " + otp + "\n\n" +
-                        "This OTP is valid for 5 minutes.\n" +
+                        "This OTP is valid for 90 seconds.\n" +
+                        "You have a maximum of 2 attempts to enter the correct OTP.\n\n" +
                         "Please do not share this code with anyone.\n\n" +
                         "Regards,\nSynkly Team"
         );

@@ -1,4 +1,3 @@
-
 package com.vaishno.synkly.entity;
 
 import jakarta.persistence.*;
