@@ -2,7 +2,12 @@
 package com.vaishno.synkly.service;
 
 import com.vaishno.synkly.entity.EmailVerificationOtp;
+import com.vaishno.synkly.entity.PendingRegistration;
+import com.vaishno.synkly.entity.User;
+
 import com.vaishno.synkly.repository.EmailVerificationOtpRepository;
+import com.vaishno.synkly.repository.PendingRegistrationRepository;
+import com.vaishno.synkly.repository.UserRepository;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,17 +20,26 @@ import java.util.Optional;
 public class VerificationService {
 
     private final EmailVerificationOtpRepository otpRepository;
+    private final PendingRegistrationRepository pendingRepository;
+    private final UserRepository userRepository;
 
     private final BCryptPasswordEncoder passwordEncoder =
             new BCryptPasswordEncoder();
 
     public VerificationService(
-            EmailVerificationOtpRepository otpRepository) {
+            EmailVerificationOtpRepository otpRepository,
+            PendingRegistrationRepository pendingRepository,
+            UserRepository userRepository) {
+
         this.otpRepository = otpRepository;
+        this.pendingRepository = pendingRepository;
+        this.userRepository = userRepository;
     }
 
     @Transactional
     public boolean verify(String email, String submittedOtp) {
+
+        email = email.trim().toLowerCase();
 
         Optional<EmailVerificationOtp> optionalOtp =
                 otpRepository.findTopByEmailOrderByIdDesc(email);
@@ -42,31 +56,67 @@ public class VerificationService {
 
         if (LocalDateTime.now().isAfter(otp.getExpiryTime())) {
             otpRepository.deleteByEmail(email);
+            pendingRepository.deleteByEmail(email);
             return false;
         }
 
         if (otp.getAttemptCount() >= 2) {
             otpRepository.deleteByEmail(email);
+            pendingRepository.deleteByEmail(email);
             return false;
         }
 
-        if (passwordEncoder.matches(
-                submittedOtp,
-                otp.getOtpHash())) {
+        if (!passwordEncoder.matches(submittedOtp, otp.getOtpHash())) {
 
-            otp.setVerified(true);
-            otpRepository.save(otp);
-            return true;
+            otp.setAttemptCount(otp.getAttemptCount() + 1);
+
+            if (otp.getAttemptCount() >= 2) {
+                otpRepository.deleteByEmail(email);
+                pendingRepository.deleteByEmail(email);
+            } else {
+                otpRepository.save(otp);
+            }
+
+            return false;
         }
 
-        otp.setAttemptCount(otp.getAttemptCount() + 1);
+        Optional<PendingRegistration> optionalPending =
+                pendingRepository.findByEmail(email);
 
-        if (otp.getAttemptCount() >= 2) {
+        if (optionalPending.isEmpty()) {
             otpRepository.deleteByEmail(email);
-        } else {
-            otpRepository.save(otp);
+            pendingRepository.deleteByEmail(email);
+            return false;
         }
 
-        return false;
+        PendingRegistration pending = optionalPending.get();
+
+        if (LocalDateTime.now().isAfter(pending.getExpiryTime())) {
+            otpRepository.deleteByEmail(email);
+            pendingRepository.deleteByEmail(email);
+            return false;
+        }
+
+        if (userRepository.existsByEmail(email) ||
+                userRepository.existsByUsername(pending.getUsername())) {
+            throw new IllegalStateException(
+                    "Email or username is already registered."
+            );
+        }
+
+        User user = User.builder()
+                .email(pending.getEmail())
+                .username(pending.getUsername())
+                .password(pending.getPasswordHash())
+                .role(com.vaishno.synkly.entity.Role.STUDENT)
+                .profileCompleted(false)
+                .build();
+
+        userRepository.save(user);
+
+        otpRepository.deleteByEmail(email);
+        pendingRepository.deleteByEmail(email);
+
+        return true;
     }
 }
